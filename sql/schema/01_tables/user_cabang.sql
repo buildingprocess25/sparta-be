@@ -8,6 +8,8 @@ CREATE TABLE public.user_cabang (
     email_sat text,
     nama_pt text,
     id integer NOT NULL,
-    last_login_at timestamp with time zone
+    last_login_at timestamp with time zone,
+    sparta_user_id text,
+    employee_id text
 );
 

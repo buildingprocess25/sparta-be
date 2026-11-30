@@ -1,40 +1,35 @@
 import { pool } from "../../db/pool";
 import { getBranchScopeCandidates } from "../../common/branch-scope";
-import type { CreateUserCabangInput, ListUserCabangQueryInput, UpdateUserCabangInput } from "./user-cabang.schema";
+import {
+    DC_USER_ROLE_OPTIONS,
+    type CreateUserCabangInput,
+    type ListUserCabangQueryInput,
+    type UpdateUserCabangInput,
+    type UserCabangRow
+} from "./user-cabang.schema";
 
-export const DC_USER_ROLE_OPTIONS = [
-    "KONSULTAN SOIL INVESTIGATION",
-    "KONSULTAN PERENCANA",
-    "KONSULTAN PENGAWAS DC",
-    "KONTRAKTOR DC",
-    "DC BUILDING & DEVELOPMENT MANAGER",
-    "DC BUILDING & DEVELOPMENT SPECIALIST",
-    "DC DOCUMENT ADMIN",
-    "BUILDING & DEVELOPMENT GENERAL MANAGER",
-    "LOCATION & DEVELOPMENT GENERAL MANAGER",
-    "PROPERTY DEVELOPMENT DIRECTOR",
-    "BUILDING & MAINTENANCE SUPER HUMAN"
-] as const;
+export { DC_USER_ROLE_OPTIONS, type UserCabangRow };
 
-export type UserCabangRow = {
-    id: number;
-    cabang: string;
-    nama_lengkap: string | null;
-    jabatan: string | null;
-    email_sat: string;
-    nama_pt: string | null;
-    last_login_at?: string | null;
-    coverage?: string[];
-};
+const USER_CABANG_COLUMNS = `id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id`;
 
 export const userCabangRepository = {
     async ensureLoginTrackingSchema(): Promise<void> {
         await pool.query(`
             ALTER TABLE user_cabang
-                ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ DEFAULT NULL;
+                ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ DEFAULT NULL,
+                ADD COLUMN IF NOT EXISTS sparta_user_id TEXT DEFAULT NULL,
+                ADD COLUMN IF NOT EXISTS employee_id TEXT DEFAULT NULL;
 
             CREATE INDEX IF NOT EXISTS idx_user_cabang_last_login_at
                 ON user_cabang (last_login_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_user_cabang_sparta_user_id
+                ON user_cabang (sparta_user_id)
+                WHERE sparta_user_id IS NOT NULL;
+
+            CREATE INDEX IF NOT EXISTS idx_user_cabang_employee_id
+                ON user_cabang (employee_id)
+                WHERE employee_id IS NOT NULL;
         `);
     },
 
@@ -52,16 +47,17 @@ export const userCabangRepository = {
     async create(input: CreateUserCabangInput): Promise<UserCabangRow> {
         const result = await pool.query<UserCabangRow>(
             `
-      INSERT INTO user_cabang (cabang, nama_lengkap, jabatan, email_sat, nama_pt)
-      VALUES ($1, $2, $3, $4, $5)
-      RETURNING id, cabang, nama_lengkap, jabatan, email_sat, nama_pt
+      INSERT INTO user_cabang (cabang, nama_lengkap, jabatan, email_sat, nama_pt, employee_id)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING ${USER_CABANG_COLUMNS}
       `,
             [
                 input.cabang,
                 input.nama_lengkap ?? null,
                 input.jabatan ?? null,
                 input.email_sat,
-                input.nama_pt ?? null
+                input.nama_pt ?? null,
+                input.employee_id ?? null
             ]
         );
 
@@ -71,7 +67,7 @@ export const userCabangRepository = {
     async findById(id: number): Promise<UserCabangRow | null> {
         const result = await pool.query<UserCabangRow>(
             `
-            SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, ARRAY[]::text[] AS coverage
+            SELECT ${USER_CABANG_COLUMNS}, ARRAY[]::text[] AS coverage
       FROM user_cabang
       WHERE id = $1
       `,
@@ -94,6 +90,7 @@ export const userCabangRepository = {
                 OR uc.jabatan ILIKE $${index}
                 OR uc.email_sat ILIKE $${index}
                 OR uc.nama_pt ILIKE $${index}
+                OR COALESCE(uc.employee_id, '') ILIKE $${index}
             )`);
         }
 
@@ -137,6 +134,8 @@ export const userCabangRepository = {
                 uc.jabatan,
                 uc.email_sat,
                 uc.nama_pt,
+                uc.sparta_user_id,
+                uc.employee_id,
                 COALESCE(
                     ARRAY_REMOVE(ARRAY_AGG(ubc.covered_cabang ORDER BY ubc.covered_cabang), NULL),
                     ARRAY[]::text[]
@@ -144,7 +143,7 @@ export const userCabangRepository = {
       FROM user_cabang uc
       LEFT JOIN user_branch_coverage ubc ON ubc.user_cabang_id = uc.id
       ${whereClause}
-      GROUP BY uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt
+      GROUP BY uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id
       ORDER BY cabang ASC, nama_lengkap ASC, email_sat ASC
       `,
             values
@@ -182,13 +181,22 @@ export const userCabangRepository = {
             setParts.push(`nama_pt = $${values.length}`);
         }
 
+        if (typeof input.employee_id !== "undefined") {
+            values.push(input.employee_id);
+            setParts.push(`employee_id = $${values.length}`);
+        }
+
+        if (setParts.length === 0) {
+            return this.findById(id);
+        }
+
         values.push(id);
         const result = await pool.query<UserCabangRow>(
             `
       UPDATE user_cabang
       SET ${setParts.join(", ")}
             WHERE id = $${values.length}
-            RETURNING id, cabang, nama_lengkap, jabatan, email_sat, nama_pt
+            RETURNING ${USER_CABANG_COLUMNS}
       `,
             values
         );
@@ -204,7 +212,7 @@ export const userCabangRepository = {
         const branchCandidates = getBranchScopeCandidates(cabang);
         const result = await pool.query<UserCabangRow>(
             `
-      SELECT uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, ARRAY[]::text[] AS coverage
+      SELECT uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id, ARRAY[]::text[] AS coverage
       FROM user_cabang uc
       LEFT JOIN user_branch_coverage ubc
         ON ubc.user_cabang_id = uc.id
@@ -228,11 +236,150 @@ export const userCabangRepository = {
             `
       DELETE FROM user_cabang
             WHERE id = $1
-            RETURNING id, cabang, nama_lengkap, jabatan, email_sat, nama_pt
+            RETURNING ${USER_CABANG_COLUMNS}
       `,
             [id]
         );
 
         return result.rows[0] ?? null;
+    },
+
+    async findAllBySpartaUserId(spartaUserId: string): Promise<UserCabangRow[]> {
+        const result = await pool.query<UserCabangRow>(
+            `
+      SELECT ${USER_CABANG_COLUMNS}
+      FROM user_cabang
+      WHERE sparta_user_id = $1
+      ORDER BY jabatan ASC, id ASC
+      `,
+            [spartaUserId]
+        );
+
+        return result.rows;
+    },
+
+    async findAllByEmployeeId(employeeId: string): Promise<UserCabangRow[]> {
+        const result = await pool.query<UserCabangRow>(
+            `
+      SELECT ${USER_CABANG_COLUMNS}
+      FROM user_cabang
+      WHERE LOWER(TRIM(employee_id)) = LOWER(TRIM($1))
+      ORDER BY jabatan ASC, id ASC
+      `,
+            [employeeId]
+        );
+
+        return result.rows;
+    },
+
+    async findAllByEmailSat(emailSat: string): Promise<UserCabangRow[]> {
+        const result = await pool.query<UserCabangRow>(
+            `
+      SELECT ${USER_CABANG_COLUMNS}
+      FROM user_cabang
+      WHERE LOWER(TRIM(email_sat)) = LOWER(TRIM($1))
+      ORDER BY jabatan ASC, id ASC
+      `,
+            [emailSat]
+        );
+
+        return result.rows;
+    },
+
+    async linkSpartaIdentityByIds(
+        ids: number[],
+        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null }
+    ): Promise<void> {
+        if (ids.length === 0) return;
+
+        const setParts = [
+            `sparta_user_id = COALESCE($2, sparta_user_id)`,
+            `employee_id = COALESCE($3, employee_id)`
+        ];
+        const values: Array<number[] | string | null> = [
+            ids,
+            identity.spartaUserId ?? null,
+            identity.employeeId ?? null
+        ];
+
+        if (identity.emailSat) {
+            values.push(identity.emailSat);
+            setParts.push(`email_sat = $${values.length}`);
+        }
+
+        await pool.query(
+            `
+      UPDATE user_cabang
+      SET ${setParts.join(", ")}
+      WHERE id = ANY($1::int[])
+      `,
+            values
+        );
+    },
+
+    async updateEmailByIdentity(input: {
+        spartaUserId?: string | null;
+        oldEmail?: string | null;
+        newEmail: string;
+    }): Promise<number> {
+        if (input.spartaUserId) {
+            const byIdResult = await pool.query(
+                `
+          UPDATE user_cabang
+          SET email_sat = $1
+          WHERE sparta_user_id = $2
+          `,
+                [input.newEmail, input.spartaUserId]
+            );
+            if ((byIdResult.rowCount ?? 0) > 0) {
+                return byIdResult.rowCount ?? 0;
+            }
+        }
+
+        if (input.oldEmail) {
+            const byEmailResult = await pool.query(
+                `
+          UPDATE user_cabang
+          SET email_sat = $1
+          WHERE LOWER(TRIM(email_sat)) = LOWER(TRIM($2))
+          `,
+                [input.newEmail, input.oldEmail]
+            );
+            return byEmailResult.rowCount ?? 0;
+        }
+
+        return 0;
+    },
+
+    async countOtherRowsForUser(
+        excludeId: number,
+        identity: { spartaUserId?: string | null; emailSat: string }
+    ): Promise<number> {
+        if (identity.spartaUserId) {
+            const result = await pool.query<{ total: string }>(
+                `
+          SELECT COUNT(*)::text AS total
+          FROM user_cabang
+          WHERE id <> $1
+            AND (
+                sparta_user_id = $2
+                OR (sparta_user_id IS NULL AND LOWER(TRIM(email_sat)) = LOWER(TRIM($3)))
+            )
+          `,
+                [excludeId, identity.spartaUserId, identity.emailSat]
+            );
+            return Number(result.rows[0]?.total ?? 0);
+        }
+
+        const result = await pool.query<{ total: string }>(
+            `
+      SELECT COUNT(*)::text AS total
+      FROM user_cabang
+      WHERE id <> $1
+        AND LOWER(TRIM(email_sat)) = LOWER(TRIM($2))
+      `,
+            [excludeId, identity.emailSat]
+        );
+        return Number(result.rows[0]?.total ?? 0);
     }
 };

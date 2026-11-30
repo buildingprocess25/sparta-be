@@ -18,6 +18,7 @@
         "test:opname-financial": "tsx --test src/modules/opname-final/opname-final.financial.test.ts",
         "test:opname-schema": "tsx --test src/modules/opname/opname.schema.test.ts",
         "test:performance-kpi": "tsx --test src/modules/dashboard/performance-kpi.facts.test.ts",
+        "test:sso": "tsx --test src/modules/auth/sso.service.test.ts src/modules/auth/sso.integration.test.ts",
         "migrate:full-db": "tsx src/scripts/migrate-full-database.ts",
         "migrate:schema-only": "tsx src/scripts/migrate-schema-only.ts",
         "migrate:local-schema-only": "tsx src/scripts/apply-local-schema-only.ts",
