@@ -1,11 +1,13 @@
 import { AppError } from "../../common/app-error";
 import { getDriveBranchParent } from "../../common/branch-scope";
+import { env } from "../../config/env";
 import { authOtpService } from "../auth/auth-otp.service";
 import { authSessionService } from "../auth/auth-session.service";
+import { masterStoreService } from "../master-data/master-data.routes";
 import { userBranchCoverageRepository } from "../user-branch-coverage/user-branch-coverage.repository";
 import { userCabangRepository } from "../user-cabang/user-cabang.repository";
 import { tokoRepository } from "./toko.repository";
-import type { UserCabangRow } from "./toko.repository";
+import type { TokoRow, UserCabangRow } from "./toko.repository";
 import type {
     CreateTokoInput,
     ListTokoQueryInput,
@@ -88,9 +90,36 @@ export const cleanUpBranchGroups = (users: UserCabangRow[]): UserCabangRow[] => 
     return uniqueUsers;
 };
 
+const validateStoreCodeIfPresent = async (kodeToko?: string | null) => {
+    const trimmed = kodeToko?.trim();
+    if (!trimmed) return;
+    const validation = await masterStoreService.validateStoreCode(trimmed).catch(() => null);
+    if (env.VALIDATE_STORE_CODE_AGAINST_MASTER && validation?.masterSynced && !validation.existsInMaster) {
+        throw new AppError("Kode toko tidak ditemukan di Master Toko SPARTA.", 422);
+    }
+};
+
+const enrichTokoSafely = async (row: TokoRow) => {
+    try {
+        return await masterStoreService.enrichTokoWithMaster(row);
+    } catch {
+        return row;
+    }
+};
+
+const enrichTokoListSafely = async (rows: TokoRow[]) => {
+    try {
+        return await masterStoreService.enrichTokoListWithMaster(rows);
+    } catch {
+        return rows;
+    }
+};
+
 export const tokoService = {
     async create(input: CreateTokoInput) {
-        return tokoRepository.create(input);
+        await validateStoreCodeIfPresent(input.kode_toko);
+        const created = await tokoRepository.create(input);
+        return enrichTokoSafely(created);
     },
 
     async getByNomorUlok(nomorUlok: string) {
@@ -99,7 +128,7 @@ export const tokoService = {
             throw new AppError("Data toko tidak ditemukan", 404);
         }
 
-        return toko;
+        return enrichTokoSafely(toko);
     },
 
     async getDetail(query: GetTokoDetailQueryInput) {
@@ -107,20 +136,22 @@ export const tokoService = {
         if (!toko) {
             throw new AppError("Data toko tidak ditemukan", 404);
         }
-        return toko;
+        return enrichTokoSafely(toko);
     },
 
     async updateById(id: number, input: UpdateTokoByIdBodyInput) {
+        await validateStoreCodeIfPresent(input.kode_toko);
         const toko = await tokoRepository.updateById(id, input);
         if (!toko) {
             throw new AppError("Data toko tidak ditemukan", 404);
         }
 
-        return toko;
+        return enrichTokoSafely(toko);
     },
 
     async list(query: ListTokoQueryInput) {
-        return tokoRepository.findAll(query);
+        const rows = await tokoRepository.findAll(query);
+        return enrichTokoListSafely(rows);
     },
 
     async loginUserCabang(input: LoginUserCabangInput) {
