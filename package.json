@@ -15,6 +15,7 @@
         "backup:drive:prod": "node dist/scripts/backup-database-to-drive.js",
         "repair:denda:first-st": "tsx src/scripts/repair-first-serah-terima-penalty.ts",
         "test:denda": "tsx --test src/modules/denda/denda-keterlambatan.test.ts",
+        "test:master-branch": "tsx --test src/modules/master-data/master-branch.service.test.ts src/modules/master-data/master-branch.integration.test.ts",
         "test:opname-financial": "tsx --test src/modules/opname-final/opname-final.financial.test.ts",
         "test:opname-schema": "tsx --test src/modules/opname/opname.schema.test.ts",
         "test:performance-kpi": "tsx --test src/modules/dashboard/performance-kpi.facts.test.ts",

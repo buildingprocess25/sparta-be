@@ -3,6 +3,7 @@ import { cleanUpBranchGroups } from "../toko/toko.service";
 import { tokoRepository, type UserCabangRow as TokoUserCabangRow } from "../toko/toko.repository";
 import { userBranchCoverageRepository } from "../user-branch-coverage/user-branch-coverage.repository";
 import { userCabangRepository, type UserCabangRow } from "../user-cabang/user-cabang.repository";
+import { masterBranchService } from "../master-data/master-data.routes";
 import { authSessionService } from "./auth-session.service";
 import { createSsoControllers } from "./sso.controllers";
 import { createSsoService } from "./sso.service";
@@ -19,7 +20,11 @@ const defaultSsoService = createSsoService({
     expectedInternalApiKey: env.SPARTA_INTERNAL_API_KEY,
     fetchFn: fetch,
     userRepo: userCabangRepository,
-    findAlamatCabangByCabang: (cabang) => tokoRepository.findAlamatCabangByCabang(cabang),
+    findAlamatCabangByCabang: async (cabang) => {
+        const fromMaster = await masterBranchService.resolveAddressForBranch({ cabang }).catch(() => null);
+        if (fromMaster) return fromMaster;
+        return tokoRepository.findAlamatCabangByCabang(cabang);
+    },
     findCoveredBranchesByUserCabangId: (userCabangId) =>
         userBranchCoverageRepository.findCoveredBranchesByUserCabangId(userCabangId),
     createAuthSession: (input) => authSessionService.createForUser(input),

@@ -38,7 +38,7 @@ export type SsoUserRepository = {
     findAllByEmailSat(emailSat: string): Promise<UserCabangRow[]>;
     linkSpartaIdentityByIds(
         ids: number[],
-        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null }
+        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null; branchCode?: string | null }
     ): Promise<void>;
     updateEmailByIdentity(input: {
         spartaUserId?: string | null;
@@ -118,7 +118,7 @@ export function parseSsoExchangePayload(raw: unknown): ParseSsoPayloadResult {
 }
 
 export async function matchAndLinkBuildingUsers(
-    ssoUser: Pick<SpartaSsoUserPayload, "spartaUserId" | "employeeId" | "email">,
+    ssoUser: Pick<SpartaSsoUserPayload, "spartaUserId" | "employeeId" | "email"> & { branchCode?: string | null },
     deps: Pick<SsoServiceDependencies, "userRepo" | "logger">
 ): Promise<UserCabangRow[]> {
     let matchedRows: UserCabangRow[] = [];
@@ -149,6 +149,9 @@ export async function matchAndLinkBuildingUsers(
     const needsEmployeeId = Boolean(
         ssoUser.employeeId && matchedRows.some((row) => row.employee_id !== ssoUser.employeeId)
     );
+    const needsBranchCode = Boolean(
+        ssoUser.branchCode && matchedRows.some((row) => !row.branch_code)
+    );
     const needsEmailSync = Boolean(
         ssoUser.email
         && (matchedBy === "spartaUserId" || matchedBy === "employeeId")
@@ -176,11 +179,12 @@ export async function matchAndLinkBuildingUsers(
         }
     }
 
-    if (needsSpartaUserId || needsEmployeeId || emailToSync) {
+    if (needsSpartaUserId || needsEmployeeId || needsBranchCode || emailToSync) {
         const ids = matchedRows.map((row) => row.id);
         await deps.userRepo.linkSpartaIdentityByIds(ids, {
             spartaUserId: needsSpartaUserId ? ssoUser.spartaUserId : null,
             employeeId: needsEmployeeId ? ssoUser.employeeId : null,
+            branchCode: needsBranchCode ? ssoUser.branchCode : null,
             emailSat: emailToSync
         });
 
@@ -188,6 +192,7 @@ export async function matchAndLinkBuildingUsers(
             ...row,
             sparta_user_id: needsSpartaUserId ? ssoUser.spartaUserId : (row.sparta_user_id ?? null),
             employee_id: needsEmployeeId ? ssoUser.employeeId : (row.employee_id ?? null),
+            branch_code: row.branch_code ?? (needsBranchCode ? ssoUser.branchCode ?? null : null),
             email_sat: emailToSync ?? row.email_sat
         }));
     }

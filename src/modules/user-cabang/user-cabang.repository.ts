@@ -10,7 +10,7 @@ import {
 
 export { DC_USER_ROLE_OPTIONS, type UserCabangRow };
 
-const USER_CABANG_COLUMNS = `id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id, is_active, last_provisioned_at`;
+const USER_CABANG_COLUMNS = `id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id, branch_code, is_active, last_provisioned_at`;
 
 export const userCabangRepository = {
     async ensureLoginTrackingSchema(): Promise<void> {
@@ -138,6 +138,7 @@ export const userCabangRepository = {
                 uc.nama_pt,
                 uc.sparta_user_id,
                 uc.employee_id,
+                uc.branch_code,
                 uc.is_active,
                 uc.last_provisioned_at,
                 COALESCE(
@@ -147,7 +148,7 @@ export const userCabangRepository = {
       FROM user_cabang uc
       LEFT JOIN user_branch_coverage ubc ON ubc.user_cabang_id = uc.id
       ${whereClause}
-      GROUP BY uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id, uc.is_active, uc.last_provisioned_at
+      GROUP BY uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id, uc.branch_code, uc.is_active, uc.last_provisioned_at
       ORDER BY cabang ASC, nama_lengkap ASC, email_sat ASC
       `,
             values
@@ -293,18 +294,20 @@ export const userCabangRepository = {
 
     async linkSpartaIdentityByIds(
         ids: number[],
-        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null }
+        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null; branchCode?: string | null }
     ): Promise<void> {
         if (ids.length === 0) return;
 
         const setParts = [
             `sparta_user_id = COALESCE($2, sparta_user_id)`,
-            `employee_id = COALESCE($3, employee_id)`
+            `employee_id = COALESCE($3, employee_id)`,
+            `branch_code = COALESCE($4, branch_code)`
         ];
         const values: Array<number[] | string | null> = [
             ids,
             identity.spartaUserId ?? null,
-            identity.employeeId ?? null
+            identity.employeeId ?? null,
+            identity.branchCode ?? null
         ];
 
         if (identity.emailSat) {

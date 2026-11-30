@@ -44,7 +44,7 @@ export type UserCabangServiceRepository = {
     deleteById(id: number): Promise<UserCabangRow | null>;
     linkSpartaIdentityByIds(
         ids: number[],
-        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null }
+        identity: { spartaUserId?: string | null; employeeId?: string | null; emailSat?: string | null; branchCode?: string | null }
     ): Promise<void>;
     countOtherRowsForUser(
         excludeId: number,
@@ -56,6 +56,7 @@ export type UserCabangServiceDeps = {
     repository: UserCabangServiceRepository;
     fetchFn?: typeof fetch;
     getSsoConfig: () => Promise<{ ssoApiUrl: string; internalApiKey: string }>;
+    resolveBranchCode?: (cabang: string) => Promise<string | null>;
     logger?: Pick<Console, "error" | "warn">;
 };
 
@@ -120,22 +121,28 @@ export function createUserCabangService(deps: UserCabangServiceDeps) {
             assertDcUserPayload(input);
             try {
                 let user = await repository.create(input);
+                const resolvedBranchCode = (await deps.resolveBranchCode?.(input.cabang)) ?? null;
 
                 const spartaUserId = await syncUserToPortal({
                     email: input.email_sat,
                     employeeId: input.employee_id ?? null,
                     fullName: input.nama_lengkap || input.email_sat,
-                    branchCode: input.cabang,
+                    branchCode: resolvedBranchCode ?? input.cabang,
                     branchName: input.cabang,
                     role: input.jabatan || "USER"
                 });
 
-                if (spartaUserId) {
+                if (spartaUserId || resolvedBranchCode) {
                     await repository.linkSpartaIdentityByIds([user.id], {
                         spartaUserId,
-                        employeeId: input.employee_id ?? null
+                        employeeId: input.employee_id ?? null,
+                        branchCode: resolvedBranchCode
                     });
-                    user = { ...user, sparta_user_id: spartaUserId };
+                    user = {
+                        ...user,
+                        sparta_user_id: spartaUserId ?? user.sparta_user_id ?? null,
+                        branch_code: resolvedBranchCode ?? user.branch_code ?? null
+                    };
                 }
 
                 return user;
@@ -171,18 +178,32 @@ export function createUserCabangService(deps: UserCabangServiceDeps) {
                 }
 
                 if (updated.email_sat) {
+                    const resolvedBranchCode = updated.cabang
+                        ? ((await deps.resolveBranchCode?.(updated.cabang)) ?? null)
+                        : null;
+
                     const spartaUserId = await syncUserToPortal({
                         email: updated.email_sat,
                         employeeId: updated.employee_id ?? null,
                         fullName: updated.nama_lengkap || updated.email_sat,
-                        branchCode: updated.cabang || "HEAD",
+                        branchCode: resolvedBranchCode ?? updated.cabang ?? "HEAD",
                         branchName: updated.cabang || "HEAD",
                         role: updated.jabatan || "USER"
                     });
 
-                    if (spartaUserId && spartaUserId !== updated.sparta_user_id) {
-                        await repository.linkSpartaIdentityByIds([updated.id], { spartaUserId });
-                        updated = { ...updated, sparta_user_id: spartaUserId };
+                    const needsBranchCodeSave = Boolean(resolvedBranchCode && resolvedBranchCode !== updated.branch_code);
+                    const needsSpartaIdSave = Boolean(spartaUserId && spartaUserId !== updated.sparta_user_id);
+
+                    if (needsSpartaIdSave || needsBranchCodeSave) {
+                        await repository.linkSpartaIdentityByIds([updated.id], {
+                            spartaUserId: needsSpartaIdSave ? spartaUserId : null,
+                            branchCode: needsBranchCodeSave ? resolvedBranchCode : null
+                        });
+                        updated = {
+                            ...updated,
+                            sparta_user_id: needsSpartaIdSave ? spartaUserId : updated.sparta_user_id,
+                            branch_code: needsBranchCodeSave ? resolvedBranchCode : updated.branch_code
+                        };
                     }
                 }
 

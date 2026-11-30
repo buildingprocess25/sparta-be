@@ -57,8 +57,14 @@ export const spkBackdatePolicyRepository = {
                 is_enabled BOOLEAN NOT NULL DEFAULT true,
                 updated_by_email TEXT,
                 updated_by_role TEXT,
-                updated_at TIMESTAMP NOT NULL DEFAULT timezone('Asia/Jakarta', now())
+                updated_at TIMESTAMP NOT NULL DEFAULT timezone('Asia/Jakarta', now()),
+                branch_code TEXT
             )
+        `);
+
+        await pool.query(`
+            ALTER TABLE spk_backdate_branch_policy
+                ADD COLUMN IF NOT EXISTS branch_code TEXT;
         `);
 
         await pool.query(`
@@ -106,8 +112,9 @@ export const spkBackdatePolicyRepository = {
     },
 
     async isBranchEnabled(branchName?: string | null): Promise<boolean> {
+        const rawInput = String(branchName ?? "").trim();
         const normalized = getPolicyBranchKey(branchName);
-        if (!normalized) return false;
+        if (!normalized && !rawInput) return false;
 
         await this.ensureSchema();
         const result = await pool.query<{ is_enabled: boolean }>(
@@ -115,8 +122,11 @@ export const spkBackdatePolicyRepository = {
             SELECT is_enabled
             FROM spk_backdate_branch_policy
             WHERE branch_name = $1
+               OR (branch_code IS NOT NULL AND UPPER(branch_code) = UPPER($2))
+            ORDER BY CASE WHEN branch_name = $1 THEN 0 ELSE 1 END
+            LIMIT 1
             `,
-            [normalized]
+            [normalized, rawInput]
         );
         return Boolean(result.rows[0]?.is_enabled);
     },

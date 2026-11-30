@@ -19,6 +19,7 @@ CREATE TABLE public.dc_archive_project (
     initial_code character varying(80),
     parent_dc_code character varying(80),
     parent_dc_name character varying(255),
-    parent_branch_name character varying(120)
+    parent_branch_name character varying(120),
+    branch_code text
 );
 

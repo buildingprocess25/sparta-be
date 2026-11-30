@@ -9,6 +9,8 @@ import { systemAccessScheduleService } from "./modules/system-access-schedule/sy
 import { serahTerimaService } from "./modules/serah-terima/serah-terima.service";
 import { spCronService } from "./modules/surat-peringatan/sp.cron.service";
 import { spkBackdatePolicyService } from "./modules/spk-backdate-policy/spk-backdate-policy.service";
+import { masterBranchRepository } from "./modules/master-data/master-branch.repository";
+import { masterBranchService } from "./modules/master-data/master-data.routes";
 // import { requestIntervensiService } from "./modules/request-intervensi/request-intervensi.service";
 import { sendDailyWebPush } from "./modules/task-notification/web-push.service";
 
@@ -85,6 +87,7 @@ const bootstrap = async () => {
     await systemMaintenanceService.ensureSchema();
     await systemAccessScheduleService.ensureSchema();
     await spkBackdatePolicyService.ensureSchema();
+    await masterBranchRepository.ensureSchema();
     await serahTerimaService.ensureDateCorrectionAuditSchema();
     // await requestIntervensiService.ensureSchema();
     await cleanupAuthSessions();
@@ -101,6 +104,12 @@ const bootstrap = async () => {
         console.log("[SP Cron] Auto: markExpiredSp");
         await spCronService.markExpiredSp();
     }, "SP markExpiredSp");
+
+    // ── Master Branch & Area Sync — setiap hari jam 01:00 WIB ──
+    scheduleDailyWib(1, 0, async () => {
+        console.log("[Master Sync] Auto: syncFromPortal");
+        await masterBranchService.syncFromPortal();
+    }, "Master Branch & Area Sync");
 
     // ── SP Cron: expiry reminders — setiap hari jam 08:00 WIB ──
     scheduleDailyWib(8, 0, async () => {

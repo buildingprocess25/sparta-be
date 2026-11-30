@@ -14,6 +14,7 @@ CREATE TABLE public.dc_project (
     created_by_email character varying(255),
     created_by_role character varying(255),
     created_at timestamp without time zone DEFAULT timezone('Asia/Jakarta'::text, now()) NOT NULL,
-    updated_at timestamp without time zone DEFAULT timezone('Asia/Jakarta'::text, now()) NOT NULL
+    updated_at timestamp without time zone DEFAULT timezone('Asia/Jakarta'::text, now()) NOT NULL,
+    branch_code text
 );
 

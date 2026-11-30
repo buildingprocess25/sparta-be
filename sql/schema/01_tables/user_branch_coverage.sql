@@ -6,6 +6,7 @@ CREATE TABLE public.user_branch_coverage (
     user_cabang_id integer NOT NULL,
     covered_cabang character varying(255) NOT NULL,
     coverage_label character varying(255),
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    covered_branch_code text
 );
 

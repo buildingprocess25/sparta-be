@@ -12,6 +12,7 @@ CREATE TABLE public.user_cabang (
     sparta_user_id text,
     employee_id text,
     is_active boolean DEFAULT true NOT NULL,
-    last_provisioned_at timestamp with time zone
+    last_provisioned_at timestamp with time zone,
+    branch_code text
 );
 

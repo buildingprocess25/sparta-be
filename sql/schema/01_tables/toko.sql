@@ -11,6 +11,7 @@ CREATE TABLE public.toko (
     cabang character varying(255),
     alamat character varying(255),
     nama_kontraktor character varying(255),
-    takeover_sequence integer DEFAULT 0
+    takeover_sequence integer DEFAULT 0,
+    branch_code text
 );
 
