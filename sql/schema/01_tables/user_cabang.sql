@@ -10,6 +10,8 @@ CREATE TABLE public.user_cabang (
     id integer NOT NULL,
     last_login_at timestamp with time zone,
     sparta_user_id text,
-    employee_id text
+    employee_id text,
+    is_active boolean DEFAULT true NOT NULL,
+    last_provisioned_at timestamp with time zone
 );
 

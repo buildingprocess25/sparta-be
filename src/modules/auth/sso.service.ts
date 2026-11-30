@@ -19,6 +19,7 @@ export type SsoCallbackErrorCode =
     | "sso_no_email"
     | "sso_no_access"
     | "user_not_found"
+    | "user_inactive"
     | "sso_server_error";
 
 export type SsoCallbackResult =
@@ -270,10 +271,15 @@ export function createSsoService(deps: SsoServiceDependencies) {
                     return { ok: false, errorCode: "user_not_found" };
                 }
 
+                const activeUsers = matchedUsers.filter((user) => user.is_active !== false);
+                if (activeUsers.length === 0) {
+                    return { ok: false, errorCode: "user_inactive" };
+                }
+
                 const jwtClaims: SsoJwtClaims = {
-                    spartaUserId: parsed.user.spartaUserId ?? matchedUsers[0].sparta_user_id ?? null,
-                    employeeId: parsed.user.employeeId ?? matchedUsers[0].employee_id ?? null,
-                    email: matchedUsers[0].email_sat
+                    spartaUserId: parsed.user.spartaUserId ?? activeUsers[0].sparta_user_id ?? null,
+                    employeeId: parsed.user.employeeId ?? activeUsers[0].employee_id ?? null,
+                    email: activeUsers[0].email_sat
                 };
                 const ssoPayloadJwt = jwt.sign(jwtClaims, deps.jwtSecret, { expiresIn: "5m" });
 
@@ -311,12 +317,17 @@ export function createSsoService(deps: SsoServiceDependencies) {
                 throw new AppError("Payload SSO tidak valid", 401);
             }
 
-            let registeredUsers = await findUsersByClaims(claims);
-            registeredUsers = deps.cleanUpBranchGroups(registeredUsers);
-
-            if (registeredUsers.length === 0) {
+            const allFoundUsers = await findUsersByClaims(claims);
+            if (allFoundUsers.length === 0) {
                 throw new AppError("email belum terdaftar", 404);
             }
+
+            const activeUsers = allFoundUsers.filter((user) => user.is_active !== false);
+            if (activeUsers.length === 0) {
+                throw new AppError("Akun Anda sedang dinonaktifkan.", 403);
+            }
+
+            let registeredUsers = deps.cleanUpBranchGroups(activeUsers);
 
             if (!input.cabang) {
                 if (registeredUsers.length === 1) {

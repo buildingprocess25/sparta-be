@@ -10,7 +10,7 @@ import {
 
 export { DC_USER_ROLE_OPTIONS, type UserCabangRow };
 
-const USER_CABANG_COLUMNS = `id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id`;
+const USER_CABANG_COLUMNS = `id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id, is_active, last_provisioned_at`;
 
 export const userCabangRepository = {
     async ensureLoginTrackingSchema(): Promise<void> {
@@ -18,7 +18,9 @@ export const userCabangRepository = {
             ALTER TABLE user_cabang
                 ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ DEFAULT NULL,
                 ADD COLUMN IF NOT EXISTS sparta_user_id TEXT DEFAULT NULL,
-                ADD COLUMN IF NOT EXISTS employee_id TEXT DEFAULT NULL;
+                ADD COLUMN IF NOT EXISTS employee_id TEXT DEFAULT NULL,
+                ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
+                ADD COLUMN IF NOT EXISTS last_provisioned_at TIMESTAMPTZ DEFAULT NULL;
 
             CREATE INDEX IF NOT EXISTS idx_user_cabang_last_login_at
                 ON user_cabang (last_login_at DESC);
@@ -136,6 +138,8 @@ export const userCabangRepository = {
                 uc.nama_pt,
                 uc.sparta_user_id,
                 uc.employee_id,
+                uc.is_active,
+                uc.last_provisioned_at,
                 COALESCE(
                     ARRAY_REMOVE(ARRAY_AGG(ubc.covered_cabang ORDER BY ubc.covered_cabang), NULL),
                     ARRAY[]::text[]
@@ -143,7 +147,7 @@ export const userCabangRepository = {
       FROM user_cabang uc
       LEFT JOIN user_branch_coverage ubc ON ubc.user_cabang_id = uc.id
       ${whereClause}
-      GROUP BY uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id
+      GROUP BY uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id, uc.is_active, uc.last_provisioned_at
       ORDER BY cabang ASC, nama_lengkap ASC, email_sat ASC
       `,
             values
@@ -212,13 +216,14 @@ export const userCabangRepository = {
         const branchCandidates = getBranchScopeCandidates(cabang);
         const result = await pool.query<UserCabangRow>(
             `
-      SELECT uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id, ARRAY[]::text[] AS coverage
+      SELECT uc.id, uc.cabang, uc.nama_lengkap, uc.jabatan, uc.email_sat, uc.nama_pt, uc.sparta_user_id, uc.employee_id, uc.is_active, uc.last_provisioned_at, ARRAY[]::text[] AS coverage
       FROM user_cabang uc
       LEFT JOIN user_branch_coverage ubc
         ON ubc.user_cabang_id = uc.id
        AND UPPER(TRIM(ubc.covered_cabang)) = UPPER(TRIM($3))
       WHERE UPPER(TRIM(uc.cabang)) = ANY($1::text[])
         AND LOWER(uc.jabatan) = LOWER($2)
+        AND uc.is_active = true
       ORDER BY
         CASE WHEN UPPER(TRIM(uc.cabang)) = UPPER(TRIM($3)) THEN 0 ELSE 1 END,
         CASE WHEN ubc.id IS NOT NULL THEN 0 ELSE 1 END,
@@ -381,5 +386,117 @@ export const userCabangRepository = {
             [excludeId, identity.emailSat]
         );
         return Number(result.rows[0]?.total ?? 0);
+    },
+
+    async createProvisionedUser(input: {
+        spartaUserId: string;
+        employeeId?: string | null;
+        emailSat: string;
+        namaLengkap: string;
+        cabang: string;
+        jabatan: string;
+        occurredAt: string;
+    }): Promise<UserCabangRow> {
+        const result = await pool.query<UserCabangRow>(
+            `
+      INSERT INTO user_cabang (
+          cabang,
+          nama_lengkap,
+          jabatan,
+          email_sat,
+          sparta_user_id,
+          employee_id,
+          is_active,
+          last_provisioned_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, true, $7::timestamptz)
+      RETURNING ${USER_CABANG_COLUMNS}
+      `,
+            [
+                input.cabang,
+                input.namaLengkap,
+                input.jabatan,
+                input.emailSat,
+                input.spartaUserId,
+                input.employeeId ?? null,
+                input.occurredAt
+            ]
+        );
+
+        return result.rows[0];
+    },
+
+    async updateProvisionedIdentityByIds(
+        ids: number[],
+        input: {
+            spartaUserId: string;
+            employeeId?: string | null;
+            emailSat?: string | null;
+            namaLengkap?: string | null;
+            jabatan?: string | null;
+            isActive?: boolean;
+            occurredAt: string;
+        }
+    ): Promise<void> {
+        if (ids.length === 0) return;
+
+        const setParts = [
+            `sparta_user_id = $2`,
+            `employee_id = COALESCE($3, employee_id)`,
+            `last_provisioned_at = $4::timestamptz`
+        ];
+        const values: Array<number[] | string | boolean | null> = [
+            ids,
+            input.spartaUserId,
+            input.employeeId ?? null,
+            input.occurredAt
+        ];
+
+        if (input.emailSat) {
+            values.push(input.emailSat);
+            setParts.push(`email_sat = $${values.length}`);
+        }
+
+        if (input.namaLengkap) {
+            values.push(input.namaLengkap);
+            setParts.push(`nama_lengkap = $${values.length}`);
+        }
+
+        if (input.jabatan) {
+            values.push(input.jabatan);
+            setParts.push(`jabatan = $${values.length}`);
+        }
+
+        if (typeof input.isActive === "boolean") {
+            values.push(input.isActive);
+            setParts.push(`is_active = $${values.length}`);
+        }
+
+        await pool.query(
+            `
+      UPDATE user_cabang
+      SET ${setParts.join(", ")}
+      WHERE id = ANY($1::int[])
+      `,
+            values
+        );
+    },
+
+    async deactivateProvisionedByIds(
+        ids: number[],
+        input: { spartaUserId?: string | null; occurredAt: string }
+    ): Promise<void> {
+        if (ids.length === 0) return;
+
+        await pool.query(
+            `
+      UPDATE user_cabang
+      SET is_active = false,
+          sparta_user_id = COALESCE($2, sparta_user_id),
+          last_provisioned_at = $3::timestamptz
+      WHERE id = ANY($1::int[])
+      `,
+            [ids, input.spartaUserId ?? null, input.occurredAt]
+        );
     }
 };

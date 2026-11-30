@@ -128,5 +128,44 @@ export const authSessionService = {
         const tokenHash = hashToken(normalizedToken);
         authenticatedUserCache.delete(tokenHash);
         await authSessionRepository.revokeByTokenHash(tokenHash);
+    },
+
+    async revokeAllForEmails(emails: string[]): Promise<number> {
+        const normalizedEmails = Array.from(
+            new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean))
+        );
+        if (normalizedEmails.length === 0) return 0;
+
+        const targetSet = new Set(normalizedEmails);
+        for (const [tokenHash, entry] of authenticatedUserCache.entries()) {
+            if (targetSet.has(entry.user.email_sat.trim().toLowerCase())) {
+                authenticatedUserCache.delete(tokenHash);
+            }
+        }
+
+        return authSessionRepository.revokeAllByEmails(normalizedEmails);
+    },
+
+    async syncEmailForActiveSessions(oldEmails: string[], newEmail: string): Promise<number> {
+        const normalizedNew = newEmail.trim().toLowerCase();
+        if (!normalizedNew) return 0;
+
+        const normalizedOld = Array.from(
+            new Set(
+                oldEmails
+                    .map((email) => email.trim().toLowerCase())
+                    .filter((email) => Boolean(email) && email !== normalizedNew)
+            )
+        );
+        if (normalizedOld.length === 0) return 0;
+
+        const oldSet = new Set(normalizedOld);
+        for (const [tokenHash, entry] of authenticatedUserCache.entries()) {
+            if (oldSet.has(entry.user.email_sat.trim().toLowerCase())) {
+                authenticatedUserCache.delete(tokenHash);
+            }
+        }
+
+        return authSessionRepository.updateEmailForActiveSessions(normalizedOld, normalizedNew);
     }
 };

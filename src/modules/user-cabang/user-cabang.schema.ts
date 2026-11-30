@@ -23,6 +23,8 @@ export type UserCabangRow = {
     nama_pt: string | null;
     sparta_user_id?: string | null;
     employee_id?: string | null;
+    is_active?: boolean;
+    last_provisioned_at?: string | null;
     last_login_at?: string | null;
     coverage?: string[];
 };

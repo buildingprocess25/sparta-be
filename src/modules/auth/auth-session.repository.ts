@@ -148,6 +148,36 @@ export const authSessionRepository = {
         );
     },
 
+    async revokeAllByEmails(emails: string[]): Promise<number> {
+        if (emails.length === 0) return 0;
+        const result = await pool.query(
+            `
+            UPDATE auth_session
+            SET revoked_at = now(),
+                updated_at = now()
+            WHERE LOWER(TRIM(email_sat)) = ANY($1::text[])
+              AND revoked_at IS NULL
+            `,
+            [emails]
+        );
+        return result.rowCount ?? 0;
+    },
+
+    async updateEmailForActiveSessions(oldEmails: string[], newEmail: string): Promise<number> {
+        if (oldEmails.length === 0) return 0;
+        const result = await pool.query(
+            `
+            UPDATE auth_session
+            SET email_sat = $1,
+                updated_at = now()
+            WHERE LOWER(TRIM(email_sat)) = ANY($2::text[])
+              AND revoked_at IS NULL
+            `,
+            [newEmail, oldEmails]
+        );
+        return result.rowCount ?? 0;
+    },
+
     async deleteExpiredOlderThan(retentionDays: number): Promise<number> {
         const result = await pool.query(
             `

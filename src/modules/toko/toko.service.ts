@@ -127,12 +127,17 @@ export const tokoService = {
         const emailSat = input.email_sat.trim();
         const cabang = input.cabang.trim();
 
-        let registeredUsers = await tokoRepository.findUserCabangByEmailSatAll(emailSat);
-        registeredUsers = cleanUpBranchGroups(registeredUsers);
-        
-        if (registeredUsers.length === 0) {
+        const rawRegisteredUsers = await tokoRepository.findUserCabangByEmailSatAll(emailSat);
+        if (rawRegisteredUsers.length === 0) {
             throw new AppError("email belum terdaftar", 404);
         }
+
+        const activeUsers = rawRegisteredUsers.filter((user) => user.is_active !== false);
+        if (activeUsers.length === 0) {
+            throw new AppError("Akun Anda sedang dinonaktifkan.", 403);
+        }
+
+        const registeredUsers = cleanUpBranchGroups(activeUsers);
 
         const loginCandidate = resolveLoginCandidate({
             registeredUsers,
@@ -168,12 +173,17 @@ export const tokoService = {
         const emailSat = input.email_sat.trim();
         const cabang = input.cabang.trim();
 
-        let registeredUsers = await tokoRepository.findUserCabangByEmailSatAll(emailSat);
-        registeredUsers = cleanUpBranchGroups(registeredUsers);
-        
-        if (registeredUsers.length === 0) {
+        const rawRegisteredUsers = await tokoRepository.findUserCabangByEmailSatAll(emailSat);
+        if (rawRegisteredUsers.length === 0) {
             throw new AppError("email belum terdaftar", 404);
         }
+
+        const activeUsers = rawRegisteredUsers.filter((user) => user.is_active !== false);
+        if (activeUsers.length === 0) {
+            throw new AppError("Akun Anda sedang dinonaktifkan.", 403);
+        }
+
+        const registeredUsers = cleanUpBranchGroups(activeUsers);
 
         const loginCandidate = resolveLoginCandidate({
             registeredUsers,

@@ -17,7 +17,8 @@ const PUBLIC_API_PATHS = new Set([
     "/api/auth/verify-otp",
     "/api/auth/sso/callback",
     "/api/auth/sso/resolve",
-    "/api/sso/webhook/email"
+    "/api/sso/webhook/email",
+    "/api/sparta/provisioning"
 ]);
 
 const MAINTENANCE_STATUS_CACHE_MS = 5_000;
