@@ -95,6 +95,7 @@ CREATE TABLE public.projek_planning (
     bm_regional_rab_status character varying(20),
     bm_regional_gambar_status character varying(20),
     bm_regional_rab_rejected_item_ids integer[],
-    bm_regional_rab_rejected_item_notes text
+    bm_regional_rab_rejected_item_notes text,
+    branch_code text
 );
 

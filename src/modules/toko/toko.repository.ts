@@ -22,6 +22,9 @@ export type UserCabangRow = {
     jabatan: string;
     email_sat: string;
     nama_pt: string;
+    sparta_user_id?: string | null;
+    employee_id?: string | null;
+    is_active?: boolean;
 };
 
 export type AlamatCabangRow = {
@@ -274,7 +277,7 @@ export const tokoRepository = {
     async findUserCabangByEmailSat(emailSat: string): Promise<UserCabangRow | null> {
         const result = await pool.query<UserCabangRow>(
             `
-      SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt
+      SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id, is_active
       FROM user_cabang
       WHERE LOWER(TRIM(email_sat)) = LOWER(TRIM($1))
       LIMIT 1
@@ -288,7 +291,7 @@ export const tokoRepository = {
     async findUserCabangByEmailSatAll(emailSat: string): Promise<UserCabangRow[]> {
         const result = await pool.query<UserCabangRow>(
             `
-      SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt
+      SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id, is_active
       FROM user_cabang
       WHERE LOWER(TRIM(email_sat)) = LOWER(TRIM($1))
       ORDER BY jabatan ASC, id ASC
@@ -302,7 +305,7 @@ export const tokoRepository = {
     async findUserCabangByEmailSatAndCabang(emailSat: string, cabang: string): Promise<UserCabangRow | null> {
         const result = await pool.query<UserCabangRow>(
             `
-      SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt
+      SELECT id, cabang, nama_lengkap, jabatan, email_sat, nama_pt, sparta_user_id, employee_id, is_active
       FROM user_cabang
       WHERE LOWER(TRIM(email_sat)) = LOWER(TRIM($1))
         AND LOWER(cabang) = LOWER($2)

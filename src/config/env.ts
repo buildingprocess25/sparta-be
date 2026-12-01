@@ -68,6 +68,12 @@ const envSchema = z.object({
     SSO_JWT_SECRET: z.string().min(16, "SSO_JWT_SECRET minimal 16 karakter").default(
         process.env.SSO_JWT_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev_sso_secret_key_12345678")
     ),
+    SPARTA_PROVISIONING_SECRET: z.preprocess(
+        (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+        z.string().trim().min(32, "SPARTA_PROVISIONING_SECRET minimal 32 karakter").optional()
+    ),
+    STORE_MASTER_SOURCE: z.enum(["portal", "maintenance"]).default("portal"),
+    VALIDATE_STORE_CODE_AGAINST_MASTER: z.coerce.boolean().default(false),
 });
 
 const parsed = envSchema.safeParse(process.env);

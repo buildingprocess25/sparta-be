@@ -6,6 +6,7 @@ CREATE TABLE public.spk_backdate_branch_policy (
     is_enabled boolean DEFAULT true NOT NULL,
     updated_by_email text,
     updated_by_role text,
-    updated_at timestamp without time zone DEFAULT timezone('Asia/Jakarta'::text, now()) NOT NULL
+    updated_at timestamp without time zone DEFAULT timezone('Asia/Jakarta'::text, now()) NOT NULL,
+    branch_code text
 );
 

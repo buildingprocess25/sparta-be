@@ -1,44 +1,58 @@
 import { Pool } from "pg";
 import { env } from "../../config/env";
+import { masterStoreRepository } from "../master-data/master-store.repository";
+import {
+    createMaintenanceStoreService,
+    type MaintenanceStoreOutput
+} from "./maintenance-store.service-factory";
 
-// Create a separate pool for the maintenance database
-// Prioritize explicit env var 'maintenance' (or MAINTENANCE_DATABASE_URL), then fallback to replacing '/building' with '/maintenance'
-const maintenanceDbUrl = process.env.maintenance || env.MAINTENANCE_DATABASE_URL || env.DATABASE_URL.replace("/building", "/maintenance");
+let maintenancePool: Pool | null = null;
 
-const maintenancePool = new Pool({
-    connectionString: maintenanceDbUrl,
-    ssl: env.DATABASE_URL.includes("sslmode=disable") ? false : { rejectUnauthorized: false },
-    max: 5, // smaller pool for this specific feature
-    idleTimeoutMillis: 30000,
-});
+function getMaintenancePool(): Pool {
+    if (!maintenancePool) {
+        const maintenanceDbUrl =
+            process.env.maintenance
+            || env.MAINTENANCE_DATABASE_URL
+            || env.DATABASE_URL.replace("/building", "/maintenance");
 
-maintenancePool.on("error", (error) => {
-    console.error("Maintenance DB pool error:", error);
-});
+        maintenancePool = new Pool({
+            connectionString: maintenanceDbUrl,
+            ssl: env.DATABASE_URL.includes("sslmode=disable") ? false : { rejectUnauthorized: false },
+            max: 5,
+            idleTimeoutMillis: 30000
+        });
 
-export const maintenanceStoreService = {
-    async getStores(branchName?: string) {
-        // user requirement: "filter dropdown di kolom brand bawa ALFAMART aja LAWSON jangan"
-        let query = `
-            SELECT name, code, "branchName", brand
-            FROM "Store"
-            WHERE "isActive" = true 
-              AND brand ILIKE '%ALFAMART%'
-              AND brand NOT ILIKE '%LAWSON%'
-        `;
-        const params: any[] = [];
-
-        // user requirement: "filter dropdown di kolom branchName itu isi nya induk cabang (kalau yg branch group dan cikokol cileungsi) filter per itu"
-        if (branchName) {
-            // we will do an ILIKE for the branchName to get the parent and its sub-branches if they share a common name or we can just match exactly.
-            // Usually branch names might be like "CIKOKOL", we match it if it contains the word.
-            query += ` AND "branchName" ILIKE $1`;
-            params.push(`%${branchName}%`);
-        }
-
-        query += ` ORDER BY name ASC`;
-
-        const result = await maintenancePool.query(query, params);
-        return result.rows;
+        maintenancePool.on("error", (error) => {
+            console.error("Maintenance DB pool error:", error);
+        });
     }
-};
+    return maintenancePool;
+}
+
+async function listLegacyMaintenanceStores(branchName?: string): Promise<MaintenanceStoreOutput[]> {
+    let query = `
+        SELECT name, code, "branchName", brand
+        FROM "Store"
+        WHERE "isActive" = true
+          AND brand ILIKE '%ALFAMART%'
+          AND brand NOT ILIKE '%LAWSON%'
+    `;
+    const params: string[] = [];
+
+    if (branchName) {
+        query += ` AND "branchName" ILIKE $1`;
+        params.push(`%${branchName}%`);
+    }
+
+    query += ` ORDER BY name ASC`;
+
+    const result = await getMaintenancePool().query<MaintenanceStoreOutput>(query, params);
+    return result.rows;
+}
+
+export const maintenanceStoreService = createMaintenanceStoreService({
+    source: env.STORE_MASTER_SOURCE,
+    countPortalStores: () => masterStoreRepository.countStores(),
+    listPortalStores: (filter) => masterStoreRepository.listStores(filter),
+    listLegacyMaintenanceStores
+});
