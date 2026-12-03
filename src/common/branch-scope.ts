@@ -74,6 +74,18 @@ export const getDriveBranchParent = (branch?: string | null): string => {
     return normalized;
 };
 
+export const getParentBranch = (branch?: string | null): string => {
+    const normalized = normalizeBranchScopeName(branch);
+    if (!normalized) return "";
+
+    for (const [parentBranch, branchGroup] of Object.entries(BRANCH_GROUPS)) {
+        if (branchGroup.map(normalizeBranchScopeName).includes(normalized)) {
+            return parentBranch;
+        }
+    }
+    return normalized;
+};
+
 export const getRabPriceBranch = (branch?: string | null): string => {
     const normalized = normalizeBranchScopeName(branch);
     if (!normalized) return "";
