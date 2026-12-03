@@ -209,6 +209,113 @@ test("Project Planning Export - Column structure and data mapping", async (t) =>
         // 4. Verify "Input Branch Building Koordinator Tahap 2" is followed by "Tanggal Persetujuan B&M Tahap 2"
         const inputBbkIdx = headers.indexOf("Input Branch Building Koordinator Tahap 2");
         assert.equal(headers[inputBbkIdx + 1], "Tanggal Persetujuan B&M Tahap 2");
+
+        // 5. Verify exported "Cabang" column maps collapsed sub-branches to their parent branch
+        const cabangIdx = headers.indexOf("Cabang");
+        assert.ok(cabangIdx !== -1, "Cabang header should exist");
+        const exportedCabangs = rows.slice(1).map((r) => String(r[cabangIdx] ?? "").trim().toUpperCase());
+        const collapsedSubBranches = [
+            "BALARAJA",
+            "BEKASI",
+            "BOGOR",
+            "KARAWANG",
+            "KOTABUMI",
+            "BENGKULU",
+            "SERANG",
+            "NTT",
+            "SIDOARJO BPN SMD"
+        ];
+        for (const subBranch of collapsedSubBranches) {
+            assert.equal(
+                exportedCabangs.includes(subBranch),
+                false,
+                `Exported Cabang column should map ${subBranch} to its parent branch`
+            );
+        }
+        for (const expectedParent of ["CIKOKOL", "CILEUNGSI", "LAMPUNG", "PALEMBANG", "SIDOARJO"]) {
+            assert.ok(
+                exportedCabangs.includes(expectedParent),
+                `Exported Cabang column should include parent branch ${expectedParent}`
+            );
+        }
+    });
+
+    await t.test("buildProjectPlanningRows maps sub-branches to parent branches according to BRANCH_GROUPS", () => {
+        const makeRow = (id: number, cabang: string | null): DashboardProjectPlanningRow => ({
+            id,
+            id_toko: id,
+            nomor_ulok: `ULOK-BRANCH-${id}`,
+            nama_toko: `TOKO ${id}`,
+            kode_toko: `T${id}`,
+            cabang,
+            proyek: "REGULER",
+            lingkup_pekerjaan: "SIPIL",
+            jenis_proyek: "REGULER",
+            estimasi_biaya: "10000000",
+            nama_pengaju: "Pengaju",
+            nama_lokasi: "Lokasi",
+            jenis_pengajuan: "STANDAR",
+            status: "WAITING_BM_APPROVAL",
+            luas_bangunan: "100",
+            luas_area_terbuka: "20",
+            luas_area_terbangun: "120",
+            luas_gudang: "10",
+            luas_area_parkir: "40",
+            luas_area_sales: "70",
+            created_at: "2026-10-01T08:00:00.000Z",
+            bm_approver_email: null,
+            bm_waktu_persetujuan: null,
+            pp1_approver_email: null,
+            pp1_waktu_persetujuan: null,
+            bm2_approver_email: null,
+            bm2_waktu_persetujuan: null,
+            bm_regional_approver_email: null,
+            bm_regional_waktu_persetujuan: null,
+            pp2_approver_email: null,
+            pp2_waktu_persetujuan: null,
+            pp_manager_approver_email: null,
+            pp_manager_waktu_persetujuan: null,
+            revisi_bm_tahap_1: "0",
+            revisi_pp_tahap_1: "0",
+            revisi_bm_tahap_2: "0",
+            revisi_bm_regional: "0",
+            revisi_pp_tahap_2: "0",
+            revisi_pp_manager: "0"
+        });
+
+        const cases: Array<[string | null, string]> = [
+            ["BALARAJA", "CIKOKOL"],
+            ["SERANG", "CIKOKOL"],
+            ["PARUNG", "CIKOKOL"],
+            ["BINTAN", "CIKOKOL"],
+            ["BEKASI", "CILEUNGSI"],
+            ["BOGOR", "CILEUNGSI"],
+            ["KARAWANG", "CILEUNGSI"],
+            ["KOTABUMI", "LAMPUNG"],
+            ["BENGKULU", "PALEMBANG"],
+            ["BANGKA", "PALEMBANG"],
+            ["BELITUNG", "PALEMBANG"],
+            ["NTT", "SIDOARJO"],
+            ["SIDOARJO BPN_SMD", "SIDOARJO"],
+            ["SIDOARJO BPN SMD", "SIDOARJO"],
+            ["MANOKWARI", "SIDOARJO"],
+            ["SORONG", "SIDOARJO"],
+            ["BATAM", "BATAM"],
+            ["", ""],
+            [null, ""]
+        ];
+
+        const mapped = buildProjectPlanningRows(
+            cases.map(([branch], index) => makeRow(index + 1, branch))
+        );
+
+        cases.forEach(([inputBranch, expectedParent], index) => {
+            assert.equal(
+                mapped[index].cabang,
+                expectedParent,
+                `Expected cabang '${inputBranch}' to map to '${expectedParent}'`
+            );
+        });
     });
 });
 

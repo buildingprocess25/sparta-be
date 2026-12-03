@@ -1,4 +1,5 @@
 import { pool } from "../../db/pool";
+import { normalizeBranchScopeName } from "../../common/branch-scope";
 import { calculateEffectiveStDate, toIsoDateString } from "../../common/national-holidays";
 import type { DashboardAllQueryInput, DashboardExportQueryInput, DashboardQueryInput } from "./dashboard.schema";
 
@@ -2015,21 +2016,38 @@ export const dashboardRepository = {
     async findProjectPlanningExportRows(query: DashboardExportQueryInput): Promise<DashboardProjectPlanningRow[]> {
         const filters: string[] = [];
         const values: Array<string | number | string[]> = [];
+        const normalizedCabangSql = "REGEXP_REPLACE(REGEXP_REPLACE(UPPER(TRIM(COALESCE(NULLIF(pp.cabang, ''), t.cabang))), '_+', ' ', 'g'), '\\s+', ' ', 'g')";
 
         if (query.cabang_array && query.cabang_array.length > 0) {
-            values.push(query.cabang_array.map((item) => item.toUpperCase()));
+            values.push(query.cabang_array.map((item) => normalizeBranchScopeName(item)).filter(Boolean));
             const idx = values.length;
-            filters.push(`UPPER(TRIM(COALESCE(pp.cabang, t.cabang))) = ANY($${idx}::text[])`);
+            filters.push(`${normalizedCabangSql} = ANY($${idx}::text[])`);
         } else if (!query._is_global_access && query.actor_cabang && query.actor_cabang.toUpperCase() !== "HEAD OFFICE") {
-            values.push(query.actor_cabang.toUpperCase());
+            values.push(normalizeBranchScopeName(query.actor_cabang));
             const idx = values.length;
-            filters.push(`UPPER(TRIM(COALESCE(pp.cabang, t.cabang))) = $${idx}`);
+            filters.push(`${normalizedCabangSql} = $${idx}`);
         }
 
         if (query.cabang && query.cabang.toUpperCase() !== "ALL") {
-            values.push(query.cabang.toUpperCase());
+            values.push(normalizeBranchScopeName(query.cabang));
             const idx = values.length;
-            filters.push(`UPPER(TRIM(COALESCE(pp.cabang, t.cabang))) = $${idx}`);
+            filters.push(`${normalizedCabangSql} = $${idx}`);
+        }
+
+        if (query.cabangs) {
+            const selectedCabangs = Array.from(
+                new Set(
+                    query.cabangs
+                        .split(/[|,]/)
+                        .map((item) => normalizeBranchScopeName(item))
+                        .filter(Boolean)
+                )
+            );
+            if (selectedCabangs.length > 0) {
+                values.push(selectedCabangs);
+                const idx = values.length;
+                filters.push(`${normalizedCabangSql} = ANY($${idx}::text[])`);
+            }
         }
 
         if (query.search) {

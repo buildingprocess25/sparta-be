@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { AppError } from "../../common/app-error";
-import { isSameBranchScope } from "../../common/branch-scope";
+import { getParentBranch, isSameBranchScope } from "../../common/branch-scope";
 import { renderPdfFromHtml } from "../../common/html-pdf";
 import { calculateDendaNominal, isHeadOfficeCabang } from "../denda/denda-keterlambatan";
 import { PP_STATUS_LABEL } from "../project-planning/project-planning.constants";
@@ -1029,7 +1029,7 @@ export const buildProjectPlanningRows = (
             unifiedMap.set(key, {
                 _id: pp.id,
                 _created_time: toDate(pp.created_at)?.getTime() ?? 0,
-                cabang: normalize(pp.cabang),
+                cabang: getParentBranch(pp.cabang),
                 nomor_ulok: normalize(pp.nomor_ulok),
                 nama_toko: normalize(pp.nama_toko),
                 kode_toko: normalize(pp.kode_toko),
@@ -1106,7 +1106,7 @@ export const buildProjectPlanningRows = (
             if ((!existing.kode_toko || existing.kode_toko === "Belum diisi") && pp.kode_toko && pp.kode_toko !== "Belum diisi") {
                 existing.kode_toko = normalize(pp.kode_toko);
             }
-            if (!existing.cabang && pp.cabang) existing.cabang = normalize(pp.cabang);
+            if (!existing.cabang && pp.cabang) existing.cabang = getParentBranch(pp.cabang);
             if (!existing.proyek && pp.proyek) existing.proyek = normalize(pp.proyek);
 
             // Update status & persetujuan jika record ini lebih baru
